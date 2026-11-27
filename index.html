@@ -724,9 +724,12 @@ const STEPS = [
       ${opt('horario','17:00','🏋️‍♀️','Antes do treino','30 min antes')}
       ${opt('horario','19:00','✅','Depois do treino','Logo após treinar')}
       ${opt('horario','15:00','🍎','Entre as refeições','No lanche da tarde')}</div>` },
-  { ok: () => !!O.kit && !!O.inicio, r: () => { O.extra = 0; return `
-      <h2>Qual kit você comprou?</h2><p class="h">Assim a gente avisa antes do seu Recomp Pro acabar.</p>
-      <div class="plans" style="gap:12px">${CONFIG.KITS.map(k => compraCard(k, String(O.kit) === String(k.id))).join('')}</div>
+  { ok: () => O.qtd > 0 && !!O.inicio, r: () => { return `
+      <h2>Quantos potes você comprou?</h2><p class="h">Assim a gente avisa antes do seu Recomp Pro acabar.</p>
+      <div class="plans" style="gap:12px">${CONFIG.KITS.map(k => compraCard(k, +O.qtd === k.potes)).join('')}</div>
+      <label class="f" style="margin-top:20px">Outra quantidade? Ajuste aqui</label>
+      <div class="picker"><div class="pv"><button onclick="ajQtd(-1)">−</button><div class="num" id="qtdV">${O.qtd||0}<small>${+O.qtd===1?'pote':'potes'}</small></div><button onclick="ajQtd(1)">+</button></div>
+        <p class="sm mut" id="qtdT" style="text-align:center;margin-top:8px">${qtdTxt()}</p></div>
       <label class="f" style="margin-top:18px">Quando começou (ou vai começar) a tomar?</label><input type="date" value="${O.inicio||today()}" onchange="O.inicio=this.value">`; } },
   { ok: () => true, r: () => { const p = previewProfile(); return `
       <h2>Prontinho, ${esc(O.nome)}! 💛</h2><p class="h">Sua rotina de reconstrução está montada:</p>
@@ -739,12 +742,8 @@ const fmtAlt = cm => (cm/100).toFixed(2).replace('.',',');
 const fmtNum = v => (+v).toFixed(1).replace('.',',').replace(',0','');
 function ajAlt(n){ O.altura = Math.min(200, Math.max(140, (O.altura||160) + n)); $('#altR').value = O.altura; $('#altV').innerHTML = fmtAlt(O.altura)+'<small>m</small>'; vibrate(10); }
 function ajPeso(n){ O.peso = Math.min(160, Math.max(40, (O.peso||70) + n)); $('#pesoR').value = O.peso; $('#pesoV').innerHTML = fmtNum(O.peso)+'<small>kg</small>'; vibrate(10); }
-function totalPotesTxt(){
-  const k = CONFIG.KITS.find(x => String(x.id) === String(O.kit));
-  if(!k) return O.extra ? `+${O.extra * CONFIG.DOSES_POR_POTE} doses` : 'Se não tiver, deixe em 0.';
-  const p = k.potes + (O.extra||0); return `Total: <b>${p} ${p>1?'potes':'pote'}</b> · ${p * CONFIG.DOSES_POR_POTE} doses`;
-}
-function ajExtra(n){ O.extra = Math.min(12, Math.max(0, (O.extra||0) + n)); $('#extraV').innerHTML = O.extra + `<small>${O.extra===1?'pote':'potes'}</small>`; $('#extraT').innerHTML = totalPotesTxt(); vibrate(10); }
+const qtdTxt = () => O.qtd ? `${O.qtd * CONFIG.DOSES_POR_POTE} doses · cerca de ${O.qtd} ${O.qtd>1?'meses':'mês'} de uso` : 'Toque no + para informar quantos potes você tem.';
+function ajQtd(n){ O.qtd = Math.min(24, Math.max(0, (+O.qtd||0) + n)); renderOnb(); vibrate(10); }
 function opt(field, val, e, t, s){ return `<button class="opt ${O[field]===val?'sel':''}" onclick="O['${field}']='${val}';renderOnb()"><i>${e}</i><div><b>${t}</b>${s?`<small>${s}</small>`:''}</div></button>`; }
 function previewProfile(){
   const tmp = S.profile; S.profile = buildProfile();
@@ -752,9 +751,8 @@ function previewProfile(){
   S.profile = tmp; return r;
 }
 function buildProfile(){
-  const kit = CONFIG.KITS.find(k => String(k.id) === String(O.kit)) || { doses:30 };
   return { nome:(O.nome||'').trim(), objetivo:O.objetivo, glp1:O.glp1, peso:+O.peso, altura:+O.altura, meta:+O.meta||null,
-           treino:O.treino, horario:O.horario, kit:+O.kit, extra:+O.extra||0, doses:kit.doses + (+O.extra||0) * CONFIG.DOSES_POR_POTE, inicio:O.inicio||today(), criado:(S.profile && S.profile.criado) || today() };
+           treino:O.treino, horario:O.horario, kit:+O.qtd, potes:+O.qtd, doses:(+O.qtd||1) * CONFIG.DOSES_POR_POTE, inicio:O.inicio||today(), criado:(S.profile && S.profile.criado) || today() };
 }
 function renderOnb(){
   O.inicio = O.inicio || today();
@@ -1164,7 +1162,7 @@ function conquistas(){
 
 /* Card do cadastro: só identifica o que a cliente comprou (sem preço, frete ou etiqueta) */
 function compraCard(k, sel){
-  return `<button class="plan ${sel?'sel':''}" onclick="O.kit='${k.id}';renderOnb()"><span class="radio"></span><img class="pimg" src="${k.thumb}" alt="">
+  return `<button class="plan ${sel?'sel':''}" onclick="O.qtd=${k.potes};renderOnb()"><span class="radio"></span><img class="pimg" src="${k.thumb}" alt="">
     <div class="pi"><b>${k.potes} ${k.potes>1?'potes':'pote'}</b><small>${k.doses} doses · ${k.potes} ${k.potes>1?'meses':'mês'} de uso</small></div></button>`;
 }
 /* Card de plano igual ao site (loja) */
@@ -1240,7 +1238,7 @@ function renderMais(){
     <p class="disc">Recomp+ é o app de acompanhamento do Mixlean ${CONFIG.PRODUTO}. As informações têm caráter educativo e não substituem orientação médica ou nutricional. Suplemento alimentar não é medicamento. Gestantes, lactantes, crianças e pessoas em tratamento devem consultar um profissional antes do uso.<br><br>${S.conta ? 'Seu progresso fica salvo na sua conta.' : 'Seus dados ficam salvos apenas neste aparelho.'}</p>`;
 }
 function editarPerfil(){
-  O = { nome:S.profile.nome, objetivo:S.profile.objetivo, glp1:S.profile.glp1, peso:S.profile.peso, altura:S.profile.altura, meta:S.profile.meta||'', treino:S.profile.treino, horario:S.profile.horario, kit:String(S.profile.kit), extra:S.profile.extra||0, inicio:S.profile.inicio };
+  O = { nome:S.profile.nome, objetivo:S.profile.objetivo, glp1:S.profile.glp1, peso:S.profile.peso, altura:S.profile.altura, meta:S.profile.meta||'', treino:S.profile.treino, horario:S.profile.horario, qtd:S.profile.potes || S.profile.kit || 1, inicio:S.profile.inicio };
   $('#app').classList.add('hide'); $('#onb').classList.remove('hide'); step = 0; renderOnb();
 }
 function instalar(){
